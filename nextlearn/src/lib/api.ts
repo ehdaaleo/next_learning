@@ -24,8 +24,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function getProducts() {
-  return request<ProductsResponse>(`/products?limit=${PRODUCTS_LIMIT}`);
+export async function getProducts({
+  query = "",
+  page = 1,
+  limit = PRODUCTS_LIMIT,
+}: {
+  query?: string;
+  page?: number;
+  limit?: number;
+} = {}) {
+  const safePage = Math.max(1, page);
+  const safeLimit = Math.max(1, limit);
+  const skip = (safePage - 1) * safeLimit;
+  const params = new URLSearchParams({
+    limit: String(safeLimit),
+    skip: String(skip),
+  });
+  const trimmedQuery = query.trim();
+
+  if (trimmedQuery) {
+    params.set("q", trimmedQuery);
+    return request<ProductsResponse>(`/products/search?${params.toString()}`);
+  }
+
+  return request<ProductsResponse>(`/products?${params.toString()}`);
 }
 
 export async function getProduct(id: string) {

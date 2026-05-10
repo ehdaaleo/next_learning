@@ -1,11 +1,46 @@
 
+import Pagination from "@/components/Pagination";
 import ProductCard from "@/components/ProductCard";
+import Search from "@/components/search";
 import { getProducts } from "@/lib/api";
+import { PRODUCTS_LIMIT } from "@/lib/constants";
+import { redirect } from "next/navigation";
 
 export const revalidate = 60;
 
-export default async function ProductsPage() {
-  const data = await getProducts();
+type ProductsPageProps = {
+  searchParams?: Promise<{
+    query?: string;
+    page?: string;
+  }>;
+};
+
+function getPage(value?: string) {
+  const page = Number(value);
+
+  return Number.isInteger(page) && page > 0 ? page : 1;
+}
+
+export default async function ProductsPage({ searchParams }: ProductsPageProps) {
+  const resolvedSearchParams = await searchParams;
+  const query = resolvedSearchParams?.query?.trim() ?? "";
+  const currentPage = getPage(resolvedSearchParams?.page);
+  const data = await getProducts({ query, page: currentPage, limit: PRODUCTS_LIMIT });
+  const totalPages = Math.max(1, Math.ceil(data.total / data.limit));
+
+  if (data.total > 0 && currentPage > totalPages) {
+    const params = new URLSearchParams();
+
+    if (query) {
+      params.set("query", query);
+    }
+
+    if (totalPages > 1) {
+      params.set("page", String(totalPages));
+    }
+
+    redirect(params.toString() ? `/?${params.toString()}` : "/");
+  }
 
   return (
     <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6">
@@ -17,14 +52,23 @@ export default async function ProductsPage() {
             Browse products 
           </p>
         </div>
-  
+        <Search initialQuery={query} />
       </section>
 
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-        {data.products.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </section>
+      {data.products.length ? (
+        <section className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+          {data.products.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </section>
+      ) : (
+        <section className="rounded-lg border border-slate-200 bg-white p-8 text-center">
+          <h2 className="text-lg font-semibold text-slate-950">No products found</h2>
+          <p className="mt-2 text-sm text-slate-600">Try another search term.</p>
+        </section>
+      )}
+
+      <Pagination currentPage={currentPage} totalPages={totalPages} />
     </main>
   );
 }
